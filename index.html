@@ -1007,7 +1007,8 @@ function reiniciarTimerCarrusel() {
         { nivel: 10, insignia: "🥷🏼 Leyenda del dojo",     min: 15000, max: Infinity }
     ];
 
-    const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <= n.max);
+    puntosHistoricos = Math.max(0, Number(puntosHistoricos) || 0);
+const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <= n.max);
     const siguiente = niveles.find(n => n.nivel === actual.nivel + 1);
 
     return {

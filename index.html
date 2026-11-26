@@ -223,6 +223,12 @@
                     </button>
                 </div>
 
+                <!-- Ingreso con huella (visible si este teléfono tiene alumnos registrados) -->
+                <button type="button" id="btnIngresarHuella" onclick="ingresarConHuella()"
+                    class="hidden w-full mt-3 bg-brand-black text-brand-gold font-bold py-3 px-4 rounded tracking-wide border border-brand-gold uppercase text-sm">
+                    🖐 Ingresar con huella
+                </button>
+
                 <!-- Ingreso con los últimos 4 caracteres del CURP -->
                 <div id="bloqueIngresoCurp" class="mt-5 pt-4 border-t border-gray-200">
                     <p class="text-center text-xs text-gray-500 mb-2">¿Olvidaste tu QR? Ingresa con los <span class="font-bold">últimos 4 caracteres de tu CURP</span>.</p>
@@ -286,6 +292,15 @@
                         </svg>
                     </button>
                     <span class="text-gray-400 uppercase tracking-widest" style="font-size:9px;">CURP</span>
+                </div>
+                <div id="accionHuella" class="hidden flex flex-col items-center gap-1">
+                    <button type="button" id="btnHuellaAlumno" onclick="alternarHuella()" aria-label="Activar huella" title="Activar huella"
+                        class="w-11 h-11 rounded-full bg-neutral-800 border border-brand-gold text-brand-gold flex items-center justify-center focus:outline-none">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                            <path d="M5 7a9 9 0 0 1 14 0M3.5 13a8.5 8.5 0 0 1 17 0v2M7 19c-.7-2-1-3.5-1-6a6 6 0 0 1 12 0c0 3 .2 4.5.8 6M10 21c-1-2.500-1.500-4.500-1.500-8a3.500 3.500 0 0 1 7 0c0 3 .3 5 1.200 7M12 13c0 3.500.5 6 1.500 8"/>
+                        </svg>
+                    </button>
+                    <span id="txtHuellaAlumno" class="text-gray-400 uppercase tracking-widest" style="font-size:9px;">Huella</span>
                 </div>
             </div>
             <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -646,6 +661,7 @@ window.addEventListener("pageshow", (event) => {
             sessionStorage.removeItem("pesoAlumno");
 
             ocultarModulos();
+            refrescarHuella();
             estadoAlumno.classList.add("hidden");
             bloqueEscaner.classList.remove("hidden");
             alertaAlumno.classList.add("hidden");
@@ -721,6 +737,7 @@ construirCarruselAnuncios();
         }
 
         habilitarBotonEscaner();
+        refrescarHuella();
         verificarSesionExistente();
 
     } catch (error) {
@@ -1286,6 +1303,7 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
                 document.getElementById("tabAsistencias").style.display = _esAdminAsistencias ? "block" : "none";
                 document.getElementById("barraPestanas").classList.remove("hidden");
                                 cargarFoto(id);
+                                refrescarHuella(id);
                                 cargarOpcionesMensualidad(id);
                                 cargarTienda(id);
                 cambiarPestana("retos");
@@ -2357,6 +2375,124 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             }
         }
         // ===== FIN REGISTRO DE INGRESOS =====
+        // ===== INGRESO CON HUELLA (WebAuthn) =====
+        // El teléfono verifica la huella; aquí solo se guarda qué alumnos la activaron en este equipo.
+        const HUELLA_KEY = "portalHuellas";
+        const huellaSoportada = () => !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+        const huellaA64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+        const huellaDe64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+        function huellaLeer() {
+            try {
+                const lista = JSON.parse(localStorage.getItem(HUELLA_KEY) || "[]");
+                return Array.isArray(lista) ? lista : [];
+            } catch (e) { return []; }
+        }
+
+        function huellaAlumnoVigente(id) {
+            return baseDatosAlumnos.find(a => normalizarId(obtenerIdAlumno(a)) === normalizarId(id));
+        }
+
+        // Registros de este teléfono que corresponden a alumnos vigentes
+        function huellaDisponibles() {
+            return huellaLeer().filter(r => r && r.id && r.cred && huellaAlumnoVigente(r.id));
+        }
+
+        function refrescarHuella(idActual) {
+            const soportada = huellaSoportada();
+            const btnIngreso = document.getElementById("btnIngresarHuella");
+            btnIngreso.classList.toggle("hidden", !(soportada && huellaDisponibles().length > 0));
+
+            document.getElementById("accionHuella").classList.toggle("hidden", !soportada);
+            const id = String(idActual || _idPerfilActual || "").trim();
+            const activa = huellaLeer().some(r => r.id === id);
+            const boton = document.getElementById("btnHuellaAlumno");
+            const titulo = activa ? "Quitar huella" : "Activar huella";
+            boton.title = titulo;
+            boton.setAttribute("aria-label", titulo);
+            boton.style.backgroundColor = activa ? "#d4af37" : "";
+            boton.style.color = activa ? "#1a1a1a" : "";
+            document.getElementById("txtHuellaAlumno").textContent = activa ? "Huella ✓" : "Huella";
+        }
+
+        async function alternarHuella() {
+            const id = String(_idPerfilActual || "").trim();
+            if (!id) return;
+            const nombre = txtNombreAlumno.textContent.trim();
+            const lista = huellaLeer();
+
+            try {
+                if (lista.some(r => r.id === id)) {
+                    if (!confirm("¿Quitar el ingreso con huella de " + nombre + " en este teléfono?")) return;
+                    localStorage.setItem(HUELLA_KEY, JSON.stringify(lista.filter(r => r.id !== id)));
+                    alert("Huella desactivada para " + nombre + ".");
+                } else {
+                    if (!confirm("Activa la huella solo en tu teléfono o en el de tu familia. Quien pueda desbloquearlo podrá entrar a este perfil. ¿Continuar?")) return;
+                    const cred = await navigator.credentials.create({ publicKey: {
+                        challenge: crypto.getRandomValues(new Uint8Array(32)),
+                        rp: { name: "Senshi-Kan Retos" },
+                        user: { id: new TextEncoder().encode("retos-" + id), name: nombre, displayName: nombre },
+                        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+                        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+                        timeout: 60000
+                    }});
+                    const nueva = huellaLeer().filter(r => r.id !== id);
+                    nueva.push({ id: id, cred: huellaA64(cred.rawId) });
+                    localStorage.setItem(HUELLA_KEY, JSON.stringify(nueva));
+                    alert("Huella activada para " + nombre + " en este teléfono.");
+                }
+            } catch (error) {
+                console.error("Error con la huella:", error);
+                alert("No se pudo activar la huella. Verifica que el teléfono tenga huella o bloqueo de pantalla y que la página esté abierta en Chrome o Safari.");
+            }
+            refrescarHuella(id);
+        }
+
+        function cerrarModalHuella() {
+            document.getElementById("ventanaHuella").style.display = "none";
+        }
+
+        // Con un solo alumno pide la huella directamente; con varios muestra la lista
+        function ingresarConHuella() {
+            const registros = huellaDisponibles();
+            if (registros.length === 0) { refrescarHuella(); return; }
+            alertaAlumno.classList.add("hidden");
+            if (registros.length === 1) { verificarHuella(registros[0]); return; }
+
+            const cont = document.getElementById("listaHuella");
+            cont.innerHTML = "";
+            registros.forEach(r => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "w-full bg-brand-black text-brand-gold border border-brand-gold font-bold py-2 px-3 rounded text-sm";
+                b.textContent = huellaAlumnoVigente(r.id).nombre.trim();
+                b.onclick = () => { cerrarModalHuella(); verificarHuella(r); };
+                cont.appendChild(b);
+            });
+            document.getElementById("ventanaHuella").style.display = "flex";
+        }
+
+        async function verificarHuella(registro) {
+            try {
+                await navigator.credentials.get({ publicKey: {
+                    challenge: crypto.getRandomValues(new Uint8Array(32)),
+                    allowCredentials: [{ type: "public-key", id: huellaDe64(registro.cred), transports: ["internal"] }],
+                    userVerification: "required",
+                    timeout: 60000
+                }});
+            } catch (error) {
+                console.error("No se verificó la huella:", error);
+                mostrarAlerta("No se pudo verificar la huella. Ingresa con tu código QR o CURP.");
+                return;
+            }
+            const alumno = huellaAlumnoVigente(registro.id);
+            if (!alumno) return;
+            await detenerEscaner();
+            alertaAlumno.classList.add("hidden");
+            _metodoIngresoActual = "HUELLA";
+            activarInterfazAlumno(alumno);
+        }
+        // ===== FIN INGRESO CON HUELLA =====
         // ===== VENTANA FLOTANTE DE ANUNCIO =====
         const ANUNCIO_FLOTANTE_SEGUNDOS = 10;
         let _anuncioFlotante = null;            // anuncio recibido del servidor (o null)
@@ -2649,6 +2785,16 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
         </div>
     </div>
     <!-- ===== FIN CAMBIO DE FOTO DEL ALUMNO ===== -->
+
+    <!-- ===== ELEGIR ALUMNO PARA INGRESAR CON HUELLA ===== -->
+    <div id="ventanaHuella" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:50; display:none; align-items:center; justify-content:center; padding:16px;">
+        <div class="bg-white rounded-lg shadow-lg p-5 w-full border-t-4 border-brand-gold" style="max-width:340px;">
+            <h3 class="text-sm font-bold text-gray-800 uppercase tracking-wide mb-3 text-center">¿Quién va a ingresar?</h3>
+            <div id="listaHuella" class="space-y-2 mb-3"></div>
+            <button type="button" onclick="cerrarModalHuella()" class="w-full bg-gray-200 text-gray-700 font-bold py-2 rounded text-xs uppercase">Cancelar</button>
+        </div>
+    </div>
+    <!-- ===== FIN ELEGIR ALUMNO CON HUELLA ===== -->
 
     <!-- ===== VENTANA FLOTANTE DE ANUNCIO ===== -->
     <div id="ventanaAnuncioFlotante" class="hidden" role="dialog" aria-modal="true" aria-label="Anuncio"

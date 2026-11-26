@@ -1434,13 +1434,16 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
                     <div><p class="text-xs font-bold text-gray-500 uppercase">Kata</p>
                                                   <p style="white-space:pre-line;">${escaparHTML(p.requisitos.kata || "—")}</p>${htmlMaterialesGrado(p.requisitos)}</div>
                     <div><p class="text-xs font-bold text-gray-500 uppercase">Técnica</p>
-                         <p style="white-space:pre-line;">${escaparHTML(p.requisitos.tecnica || "—")}</p></div>
+                         <p style="white-space:pre-line;">${escaparHTML(p.requisitos.tecnica || "—")}</p>${htmlMaterialesTecnica(p.requisitos)}</div>
                     <div><p class="text-xs font-bold text-gray-500 uppercase">Teoría</p>
                          <p style="white-space:pre-line;">${escaparHTML(p.requisitos.teoria || "—")}</p></div>
                 </div>`;
             } else {
                 html += `<p class="italic text-gray-500 mb-5">No se encontraron requisitos para tu grado actual (${escaparHTML(p.grado)}).</p>`;
             }
+
+            // Material adicional (para todos los alumnos)
+            html += htmlMaterialAdicional(p.materialAdicional);
 
                                     // Historial
             html += `<h3 class="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">🏅 Historial de exámenes</h3>`;
@@ -2472,6 +2475,34 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
                 html += `<p class="mt-1"><a href="${escaparHTML(url)}" target="_blank" rel="noopener noreferrer" data-titulo="${escaparHTML(etiqueta)}" onclick="return abrirVideoMaterial(this, event)" style="color:#1d4ed8; font-weight:700; text-decoration:underline;">${escaparHTML(etiqueta)}</a></p>`;
             });
             return html;
+        }
+
+        // Enlaces debajo de Técnica (mismo formato que los de Kata)
+        function htmlMaterialesTecnica(r) {
+            if (!r) return "";
+            return htmlMaterialesGrado({
+                materialNombre1: r.materialTecNombre1, materialUrl1: r.materialTecUrl1,
+                materialNombre2: r.materialTecNombre2, materialUrl2: r.materialTecUrl2
+            });
+        }
+
+        // Sección "Material Adicional": título con enlace y descripción
+        function htmlMaterialAdicional(lista) {
+            let filas = "";
+            (lista || []).forEach(m => {
+                const titulo = String(m.titulo || "").trim();
+                const url = String(m.url || "").trim();
+                if (titulo === "" || !/^https?:\/\//i.test(url)) return;
+                const descripcion = String(m.descripcion || "").trim();
+                filas += `<div>
+                    <p><a href="${escaparHTML(url)}" target="_blank" rel="noopener noreferrer" data-titulo="${escaparHTML(titulo)}" onclick="return abrirVideoMaterial(this, event)" style="color:#1d4ed8; font-weight:700; text-decoration:underline;">${escaparHTML(titulo)}</a></p>
+                    ${descripcion !== "" ? `<p class="text-xs text-gray-500" style="white-space:pre-line;">${escaparHTML(descripcion)}</p>` : ""}
+                </div>`;
+            });
+            const cuerpo = filas !== ""
+                ? `<div class="border border-gray-200 rounded px-4 py-3 mb-5 space-y-3">${filas}</div>`
+                : `<p class="italic text-gray-500 mb-5">Aún no hay material adicional.</p>`;
+            return `<h3 class="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">🎬 Material Adicional</h3>` + cuerpo;
         }
 
         // "30", "30s", "1m30s" o "1h2m3s" a segundos

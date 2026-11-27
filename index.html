@@ -9,6 +9,8 @@
     <!-- Lector de códigos QR (acceso de alumnos) -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <!-- Fuentes de la credencial -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@600&display=swap">
     <style>
         .bg-brand-black { background-color: #1a1a1a; }
         .text-brand-gold { color: #d4af37; }
@@ -301,6 +303,17 @@
                         </svg>
                     </button>
                     <span id="txtHuellaAlumno" class="text-gray-400 uppercase tracking-widest" style="font-size:9px;">Huella</span>
+                </div>
+                <div class="flex flex-col items-center gap-1">
+                    <button type="button" onclick="abrirModalCredencial()" aria-label="Ver y descargar mi credencial" title="Mi credencial"
+                        class="w-11 h-11 rounded-full bg-neutral-800 border border-brand-gold text-brand-gold flex items-center justify-center focus:outline-none">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="5" y="3" width="14" height="18" rx="2"/>
+                            <circle cx="12" cy="10" r="2.5"/>
+                            <path d="M10 5.500h4M8.500 16h7M10 18.500h4"/>
+                        </svg>
+                    </button>
+                    <span class="text-gray-400 uppercase tracking-widest" style="font-size:9px;">Credencial</span>
                 </div>
             </div>
             <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -660,6 +673,7 @@ window.addEventListener("pageshow", (event) => {
             sessionStorage.removeItem("estaturaAlumno");
             sessionStorage.removeItem("pesoAlumno");
 
+            cerrarModalCredencial();
             ocultarModulos();
             refrescarHuella();
             estadoAlumno.classList.add("hidden");
@@ -2223,6 +2237,270 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             a.remove();
         }
         // ===== FIN CÓDIGO QR DEL ALUMNO =====
+        // ===== CREDENCIAL DEL ALUMNO =====
+        const CRED_PLANTILLA = "https://raw.githubusercontent.com/americordzn-karate/retos/refs/heads/main/credencial_base.png";
+        const CRED_LOGO = "https://raw.githubusercontent.com/americordzn-karate/retos/17eba3e9c50358ded081c3fe44bf64e6db2745ee/Escudo%20Circulo%20PNG.png";
+        const CRED_ANCHO = 1273;
+        const CRED_ALTO = 2022;
+        let _credToken = 0;
+        let _credBlobUrl = "";
+        let _credNombreArchivo = "";
+
+        function credCargarImagen(url) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                if (!/^data:/i.test(url)) img.crossOrigin = "anonymous";
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error("No se pudo cargar una imagen de la credencial."));
+                img.src = url;
+            });
+        }
+
+        async function credCargarFuentes() {
+            if (!document.fonts) return;
+            const espera = new Promise(r => setTimeout(r, 4000));
+            const carga = Promise.all([
+                document.fonts.load('100px "Anton"', "ÁÑ"),
+                document.fonts.load('600 60px "Montserrat"', "ÁÑ")
+            ]).catch(() => {});
+            await Promise.race([carga, espera]);
+        }
+
+        // Usa la foto que ya se ve en el panel; si aún no está, la pide al servidor
+        async function credObtenerFoto(id) {
+            const visible = document.getElementById("fotoAlumno");
+            let origen = (visible && _fotoIdSolicitada === id && !visible.classList.contains("hidden")) ? visible.src : "";
+            if (!origen) {
+                const respuesta = await fetch(WEB_APP_URL + "?accion=fotoAlumno&id=" + encodeURIComponent(id));
+                const datos = await respuesta.json();
+                origen = (datos.success && datos.foto) ? datos.foto : "";
+            }
+            if (!origen) return null;
+            try {
+                return await credCargarImagen(origen);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        // Mismo grado que muestra la tarjeta "Grado actual"
+        async function credObtenerGrado(id) {
+            const mostrado = document.getElementById("datoGrado").textContent.trim();
+            if (mostrado && mostrado !== "..." && mostrado !== "N/D") return mostrado;
+            const respuesta = await fetch(WEB_APP_URL + "?accion=perfilAlumno&id=" + encodeURIComponent(id));
+            const perfil = await respuesta.json();
+            if (!perfil.success) throw new Error(perfil.error || "No fue posible obtener el grado.");
+            return (perfil.requisitos && perfil.requisitos.grado) ? perfil.requisitos.grado : perfil.grado;
+        }
+
+        // Separa nombre(s) y apellidos; respeta apellidos compuestos (De la Cruz, Del Ángel)
+        function credSepararNombre(nombre) {
+            const palabras = String(nombre).trim().split(/\s+/);
+            if (palabras.length < 2) return [palabras.join(" ")];
+            const particulas = ["de", "del", "la", "las", "los", "san", "santa", "van", "von", "y"];
+            const apellidos = palabras.length >= 3 ? 2 : 1;
+            let corte = palabras.length;
+            for (let i = 0; i < apellidos && corte > 1; i++) {
+                corte--;
+                while (corte > 1 && particulas.indexOf(palabras[corte - 1].toLowerCase()) !== -1) corte--;
+            }
+            return [palabras.slice(0, corte).join(" "), palabras.slice(corte).join(" ")];
+        }
+
+        // Tamaño de letra para que las mayúsculas midan "altura" y el texto quepa en "anchoMax"
+        function credFuente(ctx, plantillaFuente, textos, altura, anchoMax) {
+            ctx.font = plantillaFuente.replace("#", "100");
+            const alturaBase = ctx.measureText("H").actualBoundingBoxAscent || 72;
+            let tam = altura * 100 / alturaBase;
+            const anchoBase = Math.max.apply(null, textos.map(t => ctx.measureText(t).width));
+            if (anchoBase * tam / 100 > anchoMax) tam = anchoMax * 100 / anchoBase;
+            ctx.font = plantillaFuente.replace("#", String(Math.floor(tam)));
+        }
+
+        // Texto centrado con separación entre letras
+        function credTextoEspaciado(ctx, texto, centroX, y, espacio) {
+            const letras = Array.from(texto);
+            const anchos = letras.map(l => ctx.measureText(l).width);
+            const total = anchos.reduce((a, b) => a + b, 0) + espacio * (letras.length - 1);
+            let x = centroX - total / 2;
+            ctx.textAlign = "left";
+            letras.forEach((l, i) => {
+                ctx.fillText(l, x, y);
+                x += anchos[i] + espacio;
+            });
+        }
+
+        // QR con el ID_Alumno y el logo al centro (corrección de errores alta)
+        function credDibujarQr(ctx, id, logo, x, y, lado) {
+            if (typeof qrcode === "undefined") throw new Error("La biblioteca de QR no está disponible.");
+            let qr;
+            for (let version = 4; version <= 10; version++) {
+                try {
+                    qr = qrcode(version, "H");
+                    qr.addData(String(id));
+                    qr.make();
+                    break;
+                } catch (e) {
+                    if (version === 10) throw e;
+                }
+            }
+            const n = qr.getModuleCount();
+            const celda = lado / n;
+            ctx.fillStyle = "#000000";
+            for (let f = 0; f < n; f++) {
+                for (let c = 0; c < n; c++) {
+                    if (!qr.isDark(f, c)) continue;
+                    const x0 = Math.round(x + c * celda);
+                    const y0 = Math.round(y + f * celda);
+                    ctx.fillRect(x0, y0, Math.round(x + (c + 1) * celda) - x0, Math.round(y + (f + 1) * celda) - y0);
+                }
+            }
+            const cx = x + lado / 2;
+            const cy = y + lado / 2;
+            const diametro = lado * 0.30;
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(cx, cy, diametro / 2 + 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.drawImage(logo, cx - diametro / 2, cy - diametro / 2, diametro, diametro);
+        }
+
+        function credDibujar(datos) {
+            const lienzo = document.createElement("canvas");
+            lienzo.width = CRED_ANCHO;
+            lienzo.height = CRED_ALTO;
+            const ctx = lienzo.getContext("2d");
+            const centro = CRED_ANCHO / 2;
+
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, CRED_ANCHO, CRED_ALTO);
+            ctx.drawImage(datos.plantilla, 0, 0, CRED_ANCHO, CRED_ALTO);
+
+            // Foto circular (recorte al centro)
+            const fx = 633, fy = 542, radio = 294;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(fx, fy, radio, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.fillStyle = "#e5e7eb";
+            ctx.fillRect(fx - radio, fy - radio, radio * 2, radio * 2);
+            if (datos.foto) {
+                const w = datos.foto.naturalWidth, h = datos.foto.naturalHeight;
+                const lado = Math.min(w, h);
+                ctx.drawImage(datos.foto, (w - lado) / 2, (h - lado) / 2, lado, lado, fx - radio, fy - radio, radio * 2, radio * 2);
+            } else {
+                ctx.font = "260px sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillStyle = "#111111";
+                ctx.fillText("🥋", fx, fy);
+            }
+            ctx.restore();
+
+            // Nombre: una línea si cabe holgadamente; si no, dos
+            ctx.fillStyle = "#000000";
+            ctx.textBaseline = "alphabetic";
+            ctx.textAlign = "center";
+            const fuenteNombre = '#px "Anton", Impact, "Arial Narrow", sans-serif';
+            const completo = datos.nombre.toUpperCase();
+            const partes = credSepararNombre(datos.nombre).map(p => p.toUpperCase());
+            credFuente(ctx, fuenteNombre, ["H"], 104, 1120);
+            const unaLinea = partes.length === 1 || ctx.measureText(completo).width <= 1120;
+            let yGrado;
+            if (unaLinea) {
+                credFuente(ctx, fuenteNombre, [completo], 104, 1120);
+                ctx.fillText(completo, centro, 1046);
+                yGrado = 1168;
+            } else {
+                credFuente(ctx, fuenteNombre, partes, 86, 1120);
+                ctx.fillText(partes[0], centro, 1006);
+                ctx.fillText(partes[1], centro, 1122);
+                yGrado = 1220;
+            }
+
+            // Grado
+            const grado = String(datos.grado || "").toUpperCase();
+            const fuenteGrado = '600 #px "Montserrat", Arial, sans-serif';
+            let altura = 42, espacio = 8;
+            credFuente(ctx, fuenteGrado, [grado], altura, 1100 - espacio * grado.length);
+            credTextoEspaciado(ctx, grado, centro, yGrado, espacio);
+
+            credDibujarQr(ctx, datos.id, datos.logo, 333, 1300, 600);
+            return lienzo;
+        }
+
+        function credMensaje(texto, esError) {
+            const msg = document.getElementById("mensajeCredencial");
+            msg.className = "text-xs text-center mb-3 " + (esError ? "text-red-600 font-semibold" : "text-gray-500");
+            msg.textContent = texto;
+        }
+
+        async function abrirModalCredencial() {
+            const id = String(_idPerfilActual || "").trim();
+            const nombre = txtNombreAlumno.textContent.trim();
+            const modal = document.getElementById("ventanaCredencial");
+            const img = document.getElementById("imagenCredencial");
+            const btn = document.getElementById("btnDescargarCredencial");
+            if (!id || !modal || !img || !btn) return;
+
+            const token = ++_credToken;
+            modal.style.display = "flex";
+            img.classList.add("hidden");
+            img.removeAttribute("src");
+            btn.disabled = true;
+            credMensaje("Generando tu credencial...", false);
+
+            try {
+                const [plantilla, logo, foto, grado] = await Promise.all([
+                    credCargarImagen(CRED_PLANTILLA),
+                    credCargarImagen(CRED_LOGO),
+                    credObtenerFoto(id),
+                    credObtenerGrado(id),
+                    credCargarFuentes()
+                ]);
+                if (token !== _credToken) return; // se cerró o se volvió a abrir
+
+                const lienzo = credDibujar({ id: id, nombre: nombre, grado: grado, plantilla: plantilla, logo: logo, foto: foto });
+                const blob = await new Promise(r => lienzo.toBlob(r, "image/png"));
+                if (token !== _credToken) return;
+                if (!blob) throw new Error("No se pudo crear la imagen.");
+
+                if (_credBlobUrl) URL.revokeObjectURL(_credBlobUrl);
+                _credBlobUrl = URL.createObjectURL(blob);
+                img.src = lienzo.toDataURL("image/png");
+                img.classList.remove("hidden");
+                btn.disabled = false;
+
+                const seguro = nombre.normalize("NFD").replace(/[̀-ͯ]/g, "")
+                    .replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+                _credNombreArchivo = "Credencial_" + (seguro || "Senshi-Kan") + ".png";
+
+                credMensaje(foto
+                    ? "Toca Descargar para guardarla. Si no se descarga, mantén presionada la imagen y elige \"Guardar imagen\"."
+                    : "Aún no tienes foto. Súbela con el botón Foto y vuelve a abrir tu credencial.", !foto);
+            } catch (error) {
+                if (token !== _credToken) return;
+                console.error("Error al generar la credencial:", error);
+                credMensaje("No fue posible generar tu credencial. Revisa tu conexión e inténtalo de nuevo.", true);
+            }
+        }
+
+        function cerrarModalCredencial() {
+            _credToken++;
+            const modal = document.getElementById("ventanaCredencial");
+            if (modal) modal.style.display = "none";
+        }
+
+        function descargarCredencial() {
+            if (!_credBlobUrl) return;
+            const a = document.createElement("a");
+            a.href = _credBlobUrl;
+            a.download = _credNombreArchivo || "Credencial_Senshi-Kan.png";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        }
+        // ===== FIN CREDENCIAL DEL ALUMNO =====
             // ===== CAMBIO DE FOTO DEL ALUMNO =====
         let _fotoNuevaDataUrl = "";
 
@@ -2761,6 +3039,22 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
     </div>
     <!-- ===== FIN CÓDIGO QR DEL ALUMNO ===== -->
     
+    <!-- ===== CREDENCIAL DEL ALUMNO ===== -->
+    <div id="ventanaCredencial" role="dialog" aria-modal="true" aria-label="Mi credencial" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:50; display:none; align-items:center; justify-content:center; padding:12px;">
+        <div class="bg-white rounded-lg shadow-lg p-4 w-full border-t-4 border-brand-gold" style="max-width:340px; max-height:96vh; overflow-y:auto;">
+            <h3 class="text-sm font-bold text-gray-800 uppercase tracking-wide mb-3 text-center">Mi credencial</h3>
+            <div class="flex justify-center mb-3">
+                <img id="imagenCredencial" class="hidden border border-gray-200 rounded shadow" style="max-width:100%; max-height:64vh; width:auto; height:auto;" alt="Mi credencial">
+            </div>
+            <p id="mensajeCredencial" class="text-xs text-center text-gray-500 mb-3"></p>
+            <div class="flex gap-2">
+                <button type="button" onclick="cerrarModalCredencial()" class="flex-1 bg-gray-200 text-gray-700 font-bold py-2 rounded text-xs uppercase">Cerrar</button>
+                <button type="button" id="btnDescargarCredencial" onclick="descargarCredencial()" disabled class="flex-1 bg-brand-black text-brand-gold border border-brand-gold font-bold py-2 rounded text-xs uppercase disabled:opacity-50">Descargar</button>
+            </div>
+        </div>
+    </div>
+    <!-- ===== FIN CREDENCIAL DEL ALUMNO ===== -->
+
     <!-- ===== CAMBIO DE FOTO DEL ALUMNO ===== -->
     <div id="ventanaFoto" class="hidden" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:50; display:none; align-items:center; justify-content:center; padding:16px;">
         <div class="bg-white rounded-lg shadow-lg p-5 w-full border-t-4 border-brand-gold" style="max-width:340px;">

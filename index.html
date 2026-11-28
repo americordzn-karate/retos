@@ -323,6 +323,7 @@
                 </div>    
                 <div>
                     <h3 class="text-2xl font-bold text-brand-gold tracking-wide">¡Hola, <span id="txtNombreAlumno">---</span>!</h3>
+                    <p id="txtDojoAlumno" class="hidden text-white text-sm font-semibold mt-1"></p>
                     <p class="text-gray-400 text-xs mt-1 italic">Bienvenido a tu panel de seguimiento.</p>
                 </div>
                 <div class="hidden gap-6 bg-neutral-800 px-4 py-2 rounded border border-neutral-700 w-full md:w-auto justify-around">
@@ -1404,8 +1405,25 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             }
         }
 
+        // Último perfil recibido (lo reutiliza la credencial)
+        let _perfilActual = null;
+
+        // "Dojo Nombre"; vacío si no tiene sucursal asignada
+        function textoDojo(sucursal) {
+            const nombre = String(sucursal || "").trim().replace(/^dojo\s+/i, "");
+            return nombre ? "Dojo " + nombre : "";
+        }
+
+        function pintarDojo(texto) {
+            const el = document.getElementById("txtDojoAlumno");
+            el.textContent = texto;
+            el.classList.toggle("hidden", !texto);
+        }
+
         async function cargarPerfil(id) {
             _idPerfilActual = id;
+            _perfilActual = null;
+            pintarDojo("");
             document.getElementById("datoGrado").textContent = "...";
             document.getElementById("datoAsistencias").textContent = "...";
             document.getElementById("datoAsistenciasDesde").textContent = "";
@@ -1434,6 +1452,8 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
         }
 
         function pintarPerfil(p) {
+            _perfilActual = { id: _idPerfilActual, datos: p };
+            pintarDojo(textoDojo(p.sucursal));
             // Tarjetas superiores
             const gradoMostrar = (p.requisitos && p.requisitos.grado) ? p.requisitos.grado : p.grado;
             document.getElementById("datoGrado").textContent = gradoMostrar;
@@ -2283,14 +2303,19 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             }
         }
 
-        // Mismo grado que muestra la tarjeta "Grado actual"
-        async function credObtenerGrado(id) {
-            const mostrado = document.getElementById("datoGrado").textContent.trim();
-            if (mostrado && mostrado !== "..." && mostrado !== "N/D") return mostrado;
-            const respuesta = await fetch(WEB_APP_URL + "?accion=perfilAlumno&id=" + encodeURIComponent(id));
-            const perfil = await respuesta.json();
-            if (!perfil.success) throw new Error(perfil.error || "No fue posible obtener el grado.");
-            return (perfil.requisitos && perfil.requisitos.grado) ? perfil.requisitos.grado : perfil.grado;
+        // Grado, dojo y horario: usa el perfil ya cargado o lo pide al servidor
+        async function credObtenerPerfil(id) {
+            let perfil = (_perfilActual && _perfilActual.id === id) ? _perfilActual.datos : null;
+            if (!perfil) {
+                const respuesta = await fetch(WEB_APP_URL + "?accion=perfilAlumno&id=" + encodeURIComponent(id));
+                perfil = await respuesta.json();
+                if (!perfil.success) throw new Error(perfil.error || "No fue posible obtener el perfil.");
+            }
+            return {
+                grado: (perfil.requisitos && perfil.requisitos.grado) ? perfil.requisitos.grado : perfil.grado,
+                dojo: textoDojo(perfil.sucursal),
+                horario: String(perfil.horario || "").replace(/\s+/g, " ").trim()
+            };
         }
 
         // Separa nombre(s) y apellidos; respeta apellidos compuestos (De la Cruz, Del Ángel)
@@ -2406,26 +2431,32 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             const partes = credSepararNombre(datos.nombre).map(p => p.toUpperCase());
             credFuente(ctx, fuenteNombre, ["H"], 104, 1120);
             const unaLinea = partes.length === 1 || ctx.measureText(completo).width <= 1120;
-            let yGrado;
+            let yGrado, separacion, yDojo, yHorario;
             if (unaLinea) {
                 credFuente(ctx, fuenteNombre, [completo], 104, 1120);
-                ctx.fillText(completo, centro, 1046);
-                yGrado = 1168;
+                ctx.fillText(completo, centro, 990);
+                yGrado = 1096; yDojo = 1176; yHorario = 1250;
             } else {
                 credFuente(ctx, fuenteNombre, partes, 86, 1120);
-                ctx.fillText(partes[0], centro, 1006);
-                ctx.fillText(partes[1], centro, 1122);
-                yGrado = 1220;
+                ctx.fillText(partes[0], centro, 966);
+                ctx.fillText(partes[1], centro, 1074);
+                yGrado = 1154; yDojo = 1220; yHorario = 1278;
             }
 
-            // Grado
-            const grado = String(datos.grado || "").toUpperCase();
-            const fuenteGrado = '600 #px "Montserrat", Arial, sans-serif';
-            let altura = 42, espacio = 8;
-            credFuente(ctx, fuenteGrado, [grado], altura, 1100 - espacio * grado.length);
-            credTextoEspaciado(ctx, grado, centro, yGrado, espacio);
+            // Grado, dojo y horario (las líneas sin dato se omiten)
+            const fuenteDato = '600 #px "Montserrat", Arial, sans-serif';
+            const renglon = (texto, y, altura, espacio) => {
+                if (!texto) return;
+                separacion = Math.min(espacio, 400 / texto.length);
+                credFuente(ctx, fuenteDato, [texto], altura, 1160 - separacion * texto.length);
+                credTextoEspaciado(ctx, texto, centro, y, separacion);
+            };
+            renglon(String(datos.grado || "").toUpperCase(), yGrado, 42, 8);
+            renglon(String(datos.dojo || "").toUpperCase(), yDojo, 34, 5);
+            // Si no hay dojo, el horario ocupa su lugar
+            renglon(String(datos.horario || "").toUpperCase(), datos.dojo ? yHorario : yDojo, 28, 3);
 
-            credDibujarQr(ctx, datos.id, datos.logo, 333, 1300, 600);
+            credDibujarQr(ctx, datos.id, datos.logo, 333, 1330, 600);
             return lienzo;
         }
 
@@ -2451,16 +2482,16 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             credMensaje("Generando tu credencial...", false);
 
             try {
-                const [plantilla, logo, foto, grado] = await Promise.all([
+                const [plantilla, logo, foto, perfil] = await Promise.all([
                     credCargarImagen(CRED_PLANTILLA),
                     credCargarImagen(CRED_LOGO),
                     credObtenerFoto(id),
-                    credObtenerGrado(id),
+                    credObtenerPerfil(id),
                     credCargarFuentes()
                 ]);
                 if (token !== _credToken) return; // se cerró o se volvió a abrir
 
-                const lienzo = credDibujar({ id: id, nombre: nombre, grado: grado, plantilla: plantilla, logo: logo, foto: foto });
+                const lienzo = credDibujar({ id: id, nombre: nombre, grado: perfil.grado, dojo: perfil.dojo, horario: perfil.horario, plantilla: plantilla, logo: logo, foto: foto });
                 const blob = await new Promise(r => lienzo.toBlob(r, "image/png"));
                 if (token !== _credToken) return;
                 if (!blob) throw new Error("No se pudo crear la imagen.");

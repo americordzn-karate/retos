@@ -134,6 +134,11 @@
             font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; padding: 9px 12px;
             border-radius: 8px; text-decoration: none;
         }
+        /* Cinco pestañas en pantallas angostas */
+        @media (max-width: 480px) {
+            #barraTabs button { font-size: 10px; padding-left: 2px; padding-right: 2px; letter-spacing: 0; }
+        }
+        .foto-img { cursor: zoom-in; }
     </style>
 </head>
 <body class="bg-gray-100 min-h-screen font-sans">
@@ -363,11 +368,12 @@
                     <p id="datoHorario" class="text-xs font-extrabold text-brand-black leading-tight">...</p>
                 </div>
             </div>
-            <div class="flex rounded-md shadow-sm overflow-hidden border border-brand-gold">
+            <div id="barraTabs" class="flex rounded-md shadow-sm overflow-hidden border border-brand-gold">
                 <button id="tabRetos" onclick="cambiarPestana('retos')" class="flex-1 text-xs font-bold px-2 py-2.5 uppercase tracking-wide focus:outline-none">Retos y puntos</button>
                 <button id="tabExamen" onclick="cambiarPestana('examen')" class="flex-1 text-xs font-bold px-2 py-2.5 uppercase tracking-wide border-l border-brand-gold focus:outline-none">Mi examen</button>
                 <button id="tabPagos" onclick="cambiarPestana('pagos')" class="flex-1 text-xs font-bold px-2 py-2.5 uppercase tracking-wide border-l border-brand-gold focus:outline-none">Pagos</button>
                             <button id="tabAsistencias" onclick="cambiarPestana('asistencias')" style="display:none;" class="flex-1 text-xs font-bold px-2 py-2.5 uppercase tracking-wide border-l border-brand-gold focus:outline-none">Asistencias</button>
+                <button id="tabVistaTienda" onclick="cambiarPestana('tienda')" class="flex-1 text-xs font-bold px-2 py-2.5 uppercase tracking-wide border-l border-brand-gold focus:outline-none">Tienda</button>
             </div>
         </section>
         <!-- ===== FIN DATOS Y PESTAÑAS ===== -->
@@ -456,19 +462,9 @@
                         </div>
                         <button onclick="pagarVisita(this)" class="bg-brand-black text-brand-gold border border-brand-gold text-xs font-bold px-4 py-2 rounded uppercase tracking-wide">Pagar</button>
                     </div>
-                </div>
-                                <div id="bloqueTienda" class="mb-6">
-                                        <button type="button" onclick="alternarTienda()" class="w-full flex items-center justify-between border border-gray-200 rounded px-4 py-3 bg-white focus:outline-none">
-                        <span class="text-xs font-bold text-gray-700 uppercase tracking-wider">🛒 Uniformes y equipo</span>
-                        <span id="iconoTienda" class="text-xs text-gray-500" style="transition:transform .2s;">▶</span>
-                    </button>
-                    <div id="cuerpoTienda" class="hidden mt-3">
-                    <div class="flex rounded-md shadow-sm overflow-hidden border border-brand-gold mb-3">
-                        <button id="tabTiendaUniformes" onclick="mostrarCategoriaTienda('Uniformes')" class="flex-1 text-xs font-bold px-2 py-2 uppercase tracking-wide focus:outline-none bg-brand-black text-brand-gold">Uniformes</button>
-                        <button id="tabTiendaEquipo" onclick="mostrarCategoriaTienda('Equipo')" class="flex-1 text-xs font-bold px-2 py-2 uppercase tracking-wide focus:outline-none bg-white text-gray-700 border-l border-brand-gold">Equipo</button>
-                        <button id="tabTiendaPlayeras" onclick="mostrarCategoriaTienda('Playeras')" class="flex-1 text-xs font-bold px-2 py-2 uppercase tracking-wide focus:outline-none bg-white text-gray-700 border-l border-brand-gold">Playeras</button>
-                    </div>
-                                        <div id="listaTienda" class="space-y-2 text-sm text-gray-600">Cargando...</div>
+                    <div class="border border-gray-200 rounded px-4 py-3 mt-2">
+                        <p class="text-sm font-bold text-gray-800 mb-2">Eventos</p>
+                        <div id="contenidoEventosPago" class="text-xs text-gray-600">Cargando...</div>
                     </div>
                 </div>
                 <div id="contenidoPagos" class="text-sm text-gray-600">Cargando...</div>
@@ -484,6 +480,22 @@
                 <div id="contenidoAsistencias" class="space-y-3 text-sm text-gray-600">Cargando...</div>
             </div>
         </section>
+        <!-- ===== SECCIÓN TIENDA ===== -->
+        <section id="seccionTienda" class="hidden mb-8">
+            <div class="bg-white rounded-lg p-6 shadow-sm border-t-4 border-brand-gold">
+                <h2 class="text-xl font-bold text-gray-800 mb-4 tracking-wide flex items-center gap-2">
+                    🛒 <span>TIENDA</span>
+                </h2>
+                <h3 class="text-xs font-bold text-gray-700 uppercase tracking-wider mb-3">Uniformes y equipo</h3>
+                <div class="flex rounded-md shadow-sm overflow-hidden border border-brand-gold mb-3">
+                    <button id="tabTiendaUniformes" onclick="mostrarCategoriaTienda('Uniformes')" class="flex-1 text-xs font-bold px-2 py-2 uppercase tracking-wide focus:outline-none bg-brand-black text-brand-gold">Uniformes</button>
+                    <button id="tabTiendaEquipo" onclick="mostrarCategoriaTienda('Equipo')" class="flex-1 text-xs font-bold px-2 py-2 uppercase tracking-wide focus:outline-none bg-white text-gray-700 border-l border-brand-gold">Equipo</button>
+                    <button id="tabTiendaPlayeras" onclick="mostrarCategoriaTienda('Playeras')" class="flex-1 text-xs font-bold px-2 py-2 uppercase tracking-wide focus:outline-none bg-white text-gray-700 border-l border-brand-gold">Playeras</button>
+                </div>
+                <div id="listaTienda" class="space-y-2 text-sm text-gray-600">Cargando...</div>
+            </div>
+        </section>
+
     </main>
 
     <script>
@@ -965,6 +977,7 @@ contenedorNivelProgreso.innerHTML = `
             let pestana = "retos";
             if (!document.getElementById("seccionExamen").classList.contains("hidden")) pestana = "examen";
             else if (!document.getElementById("seccionPagos").classList.contains("hidden")) pestana = "pagos";
+            else if (!document.getElementById("seccionTienda").classList.contains("hidden")) pestana = "tienda";
 
             _cambiandoHermano = true;
             try {
@@ -1547,6 +1560,7 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
                                 refrescarHuella(id);
                                 cargarOpcionesMensualidad(id);
                                 cargarTienda(id);
+                                cargarEventosPago();
                 cambiarPestana("retos");
                 if (id !== "" && id !== _idPerfilActual) cargarPerfil(id);
             } catch (e) {
@@ -1563,6 +1577,8 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             document.getElementById("seccionExamen").classList.add("hidden");
             document.getElementById("seccionPagos").classList.add("hidden");
             document.getElementById("seccionAsistencias").classList.add("hidden");
+            document.getElementById("seccionTienda").classList.add("hidden");
+            cerrarImagenProducto();
             document.getElementById("seccionTablero").classList.remove("pestana-oculta");
             document.getElementById("seccionRetos").classList.remove("pestana-oculta");
         }
@@ -1576,6 +1592,7 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             document.getElementById("seccionExamen").classList.toggle("hidden", pestana !== "examen");
             document.getElementById("seccionPagos").classList.toggle("hidden", pestana !== "pagos");
             document.getElementById("seccionAsistencias").classList.toggle("hidden", pestana !== "asistencias");
+            document.getElementById("seccionTienda").classList.toggle("hidden", pestana !== "tienda");
 
             const activo   = "flex-1 text-xs font-bold px-2 py-2.5 uppercase tracking-wide focus:outline-none bg-brand-black text-brand-gold";
             const inactivo = "flex-1 text-xs font-bold px-2 py-2.5 uppercase tracking-wide focus:outline-none bg-white text-gray-700";
@@ -1583,6 +1600,9 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             document.getElementById("tabExamen").className = (pestana === "examen" ? activo : inactivo) + " border-l border-brand-gold";
             document.getElementById("tabPagos").className  = (pestana === "pagos" ? activo : inactivo) + " border-l border-brand-gold";
             document.getElementById("tabAsistencias").className = (pestana === "asistencias" ? activo : inactivo) + " border-l border-brand-gold";
+
+            document.getElementById("tabVistaTienda").className = (pestana === "tienda" ? activo : inactivo) + " border-l border-brand-gold";
+            if (pestana === "tienda" && _tiendaDatos) mostrarCategoriaTienda(_tiendaCategoria);
 
             if (pestana === "asistencias" && _asistenciasCargadasPara !== _idPerfilActual) {
                 cargarAsistencias();
@@ -2020,7 +2040,7 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
                 fila.className = "flex items-center gap-3 border border-gray-200 rounded px-3 py-3";
                 fila.innerHTML = `
                     <div class="flex-shrink-0" style="width:64px;height:64px;">
-                        <img class="foto-img hidden rounded object-cover border border-gray-200" style="width:64px;height:64px;" alt="">
+                        <img data-id="${escaparHTML(p.id)}" onclick="abrirImagenProducto(this)" class="foto-img hidden rounded object-cover border border-gray-200" style="width:64px;height:64px;" alt="">
                         <div class="foto-vacia rounded border border-gray-200 bg-gray-100 flex items-center justify-center text-2xl" style="width:64px;height:64px;">🥋</div>
                     </div>
                     <div class="flex-1 min-w-0">
@@ -2034,8 +2054,7 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
                 pendientes.push({ id: p.id, fila: fila });
             });
 
-                        const cuerpoTienda = document.getElementById("cuerpoTienda");
-            if (!cuerpoTienda || !cuerpoTienda.classList.contains("hidden")) {
+            if (!document.getElementById("seccionTienda").classList.contains("hidden")) {
                 cargarFotosTienda(pendientes, token);
             }
         }
@@ -2086,14 +2105,142 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             }
         }
 
-                function alternarTienda() {
-            const cuerpo = document.getElementById("cuerpoTienda");
-            const icono = document.getElementById("iconoTienda");
-            if (!cuerpo) return;
-            const abrir = cuerpo.classList.contains("hidden");
-            cuerpo.classList.toggle("hidden", !abrir);
-            if (icono) icono.style.transform = abrir ? "rotate(90deg)" : "";
-            if (abrir && _tiendaDatos) mostrarCategoriaTienda(_tiendaCategoria);
+        // ===== IMAGEN AMPLIADA DE PRODUCTO =====
+        const _fotosGrandes = {};
+        let _imagenProductoId = "";
+
+        function _teclaImagenProducto(evento) {
+            if (evento.key === "Escape") cerrarImagenProducto();
+        }
+
+        async function abrirImagenProducto(miniatura) {
+            const id = miniatura.dataset.id;
+            const img = document.getElementById("imagenProductoGrande");
+            _imagenProductoId = id;
+            img.src = _fotosGrandes[id] || miniatura.src;
+            document.getElementById("ventanaImagenProducto").style.display = "flex";
+            document.addEventListener("keydown", _teclaImagenProducto);
+            if (_fotosGrandes[id]) return;
+            try {
+                const respuesta = await fetch(WEB_APP_URL + "?accion=fotoProductoGrande&id=" + encodeURIComponent(id));
+                const datos = await respuesta.json();
+                if (datos.success && datos.foto) {
+                    _fotosGrandes[id] = datos.foto;
+                    if (_imagenProductoId === id) img.src = datos.foto;
+                }
+            } catch (error) {
+                console.error("Error al cargar la imagen grande:", error);
+            }
+        }
+
+        function cerrarImagenProducto() {
+            _imagenProductoId = "";
+            document.getElementById("ventanaImagenProducto").style.display = "none";
+            document.removeEventListener("keydown", _teclaImagenProducto);
+        }
+
+        // ===== PAGO DE EVENTOS =====
+        const MAX_BOLETOS = 20;
+        let _eventos = [];
+        let _eventoElegido = null;
+        let _eventosToken = 0;
+
+        async function cargarEventosPago() {
+            const cont = document.getElementById("contenidoEventosPago");
+            const token = ++_eventosToken;
+            _eventos = [];
+            _eventoElegido = null;
+            cont.textContent = "Cargando...";
+            try {
+                const respuesta = await fetch(WEB_APP_URL + "?accion=listaEventosPago");
+                const datos = await respuesta.json();
+                if (token !== _eventosToken) return;
+                if (!datos.success) throw new Error(datos.error || "Error desconocido");
+                _eventos = datos.eventos;
+                if (_eventos.length === 0) {
+                    cont.innerHTML = `<p class="italic text-gray-500">No hay eventos próximos.</p>`;
+                    return;
+                }
+                const columnas = "display:grid; grid-template-columns: 76px minmax(0,1fr) 72px; gap:8px; align-items:center;";
+                cont.innerHTML = `
+                    <button type="button" id="btnListaEventos" onclick="alternarListaEventos()" aria-expanded="false" class="w-full flex items-center justify-between gap-2 border border-gray-300 rounded px-3 py-2 bg-white text-left focus:outline-none">
+                        <span id="textoEventoElegido" class="flex-1 min-w-0 text-gray-500">Selecciona un evento</span>
+                        <span class="text-gray-500">▼</span>
+                    </button>
+                    <div id="listaEventos" class="hidden border border-gray-300 rounded mt-1 overflow-y-auto" style="max-height:240px;">
+                        <div class="bg-brand-black text-brand-gold font-bold uppercase px-3 py-2" style="${columnas} font-size:10px;"><span>Fecha</span><span>Evento</span><span class="text-right">Costo</span></div>
+                        ${_eventos.map((ev, i) => `<button type="button" onclick="elegirEvento(${i})" class="w-full text-left px-3 py-2 border-t border-gray-200 bg-white hover:bg-gray-100 focus:outline-none" style="${columnas}">
+                            <span>${escaparHTML(ev.fecha)}</span>
+                            <span class="font-bold text-gray-800" style="overflow-wrap:anywhere;">${escaparHTML(ev.nombre)}</span>
+                            <span class="text-right">${escaparHTML(formatearMoneda(ev.costo))}</span>
+                        </button>`).join("")}
+                    </div>
+                    <div class="flex items-center justify-between gap-3 mt-3">
+                        <label class="flex items-center gap-2">Boletos
+                            <input id="cantidadEvento" type="number" min="1" max="${MAX_BOLETOS}" step="1" value="1" inputmode="numeric" oninput="actualizarBotonEvento()" class="border border-gray-300 rounded px-2 py-2 text-center" style="width:70px;">
+                        </label>
+                        <button type="button" id="btnPagarEvento" onclick="pagarEvento()" disabled class="bg-brand-black text-brand-gold border border-brand-gold text-xs font-bold px-4 py-2 rounded uppercase tracking-wide disabled:opacity-50">Pagar</button>
+                    </div>`;
+            } catch (error) {
+                if (token !== _eventosToken) return;
+                console.error("Error al cargar los eventos:", error);
+                cont.innerHTML = `<p class="text-red-600 font-semibold">No fue posible cargar los eventos. Intenta nuevamente más tarde.</p>`;
+            }
+        }
+
+        function alternarListaEventos() {
+            const lista = document.getElementById("listaEventos");
+            const abrir = lista.classList.contains("hidden");
+            lista.classList.toggle("hidden", !abrir);
+            document.getElementById("btnListaEventos").setAttribute("aria-expanded", abrir ? "true" : "false");
+        }
+
+        function elegirEvento(i) {
+            _eventoElegido = _eventos[i];
+            const texto = document.getElementById("textoEventoElegido");
+            texto.className = "flex-1 min-w-0 font-bold text-gray-800";
+            texto.textContent = _eventoElegido.fecha + " · " + _eventoElegido.nombre;
+            alternarListaEventos();
+            actualizarBotonEvento();
+        }
+
+        function cantidadValidaEvento() {
+            const n = Number(document.getElementById("cantidadEvento").value);
+            return (Number.isInteger(n) && n >= 1 && n <= MAX_BOLETOS) ? n : 0;
+        }
+
+        function totalEvento() {
+            return Math.round(_eventoElegido.costo * cantidadValidaEvento() * 100) / 100;
+        }
+
+        function actualizarBotonEvento() {
+            const boton = document.getElementById("btnPagarEvento");
+            const listo = !!_eventoElegido && cantidadValidaEvento() > 0;
+            boton.disabled = !listo;
+            boton.textContent = listo ? "Pagar " + formatearMoneda(totalEvento()) : "Pagar";
+        }
+
+        async function pagarEvento() {
+            const boton = document.getElementById("btnPagarEvento");
+            if (!_eventoElegido || cantidadValidaEvento() === 0) return;
+            boton.disabled = true;
+            boton.textContent = "Abriendo...";
+            try {
+                const respuesta = await fetch(WEB_APP_URL + "?accion=crearPagoEvento&id=" + encodeURIComponent(_idPerfilActual)
+                    + "&evento=" + encodeURIComponent(_eventoElegido.id) + "&cantidad=" + cantidadValidaEvento() + "&total=" + totalEvento());
+                const datos = await respuesta.json();
+                if (datos.codigo === "COSTO_CAMBIO") {
+                    alert("La información del evento cambió. Se actualizará; selecciona de nuevo.");
+                    cargarEventosPago();
+                    return;
+                }
+                if (!datos.success || !datos.url) throw new Error(datos.error || "Error desconocido");
+                window.location.href = datos.url;
+            } catch (error) {
+                console.error("Error al iniciar el pago del evento:", error);
+                alert("No fue posible iniciar el pago. Intenta nuevamente más tarde.");
+                actualizarBotonEvento();
+            }
         }
         // ===== FIN TIENDA =====
         // ===== FIN PAGO DE EXAMEN Y VISITA =====
@@ -3392,6 +3539,14 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
     </div>
     <!-- ===== FIN VENTANA DE VIDEO DE MATERIAL ===== -->
     <!-- ===== FIN ACCESO MANUAL ===== -->
+
+    <!-- ===== IMAGEN AMPLIADA DE PRODUCTO ===== -->
+    <div id="ventanaImagenProducto" role="dialog" aria-modal="true" aria-label="Imagen del producto"
+        style="position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:70; display:none; align-items:center; justify-content:center; padding:12px;"
+        onclick="if (event.target === this) { cerrarImagenProducto(); }">
+        <button type="button" onclick="cerrarImagenProducto()" aria-label="Cerrar imagen" class="cerrar-anuncio-flotante">&#10005;</button>
+        <img id="imagenProductoGrande" alt="Imagen del producto" class="rounded-lg border-2 border-brand-gold" style="width:min(92vw, 600px); max-height:85vh; object-fit:contain; background:#ffffff;">
+    </div>
 
 </body>
 </html>

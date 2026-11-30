@@ -259,6 +259,13 @@
             <div id="alertaAlumno" class="hidden mt-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded text-sm font-semibold"></div>
         </section>
 
+        <!-- ===== SELECTOR DE HERMANOS (solo si hay relación) ===== -->
+        <section id="selectorHermanos" class="hidden mb-6">
+            <p class="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">👨‍👩‍👧‍👦 Selecciona al alumno que deseas consultar</p>
+            <div id="botonesHermanos" class="flex flex-wrap gap-2"></div>
+        </section>
+        <!-- ===== FIN SELECTOR DE HERMANOS ===== -->
+
         <section id="panelBienvenida" class="hidden bg-brand-black text-white rounded-lg p-6 shadow-md mb-8 border-2 border-brand-gold transition-all">
                         <div id="barraAccionesAlumno" class="flex justify-end gap-4 mb-4">
                                             <div class="flex flex-col items-center gap-1">
@@ -670,6 +677,9 @@ window.addEventListener("pageshow", (event) => {
         }
 
         function cerrarSesionAlumno() {
+            _alumnoSesion = null;
+            _alumnoVisto = null;
+            pintarSelectorHermanos();
             sessionStorage.removeItem("nombreAlumno");
             sessionStorage.removeItem("estaturaAlumno");
             sessionStorage.removeItem("pesoAlumno");
@@ -819,15 +829,19 @@ construirCarruselAnuncios();
         }
 
         function activarInterfazAlumno(alumno) {
-                        if (!_restaurandoSesion) registrarIngresoPortal(alumno);
-                        if (!_restaurandoSesion) solicitarAnuncioFlotante();
+            // Al cambiar de hermano no es un ingreso nuevo: se conserva la cuenta con la que se entró
+            if (!_cambiandoHermano) _alumnoSesion = alumno;
+            _alumnoVisto = alumno;
+            const ingresoNuevo = !_restaurandoSesion && !_cambiandoHermano;
+            if (ingresoNuevo) registrarIngresoPortal(alumno);
+            if (ingresoNuevo) solicitarAnuncioFlotante();
             const nombreLimpio = alumno.nombre.trim();
                         iniciarPestanas(alumno);
 
             txtNombreAlumno.textContent = nombreLimpio;
 
-            // Muestra únicamente el nombre asociado al ID escaneado
-            txtAlumnoIdentificado.textContent = nombreLimpio;
+            // Muestra únicamente el nombre asociado al ID con el que se ingresó
+            txtAlumnoIdentificado.textContent = _alumnoSesion.nombre.trim();
             estadoAlumno.classList.remove("hidden");
             bloqueEscaner.classList.add("hidden");
             
@@ -836,9 +850,12 @@ construirCarruselAnuncios();
             if (txtPeso) txtPeso.textContent = alumno.peso || "N/A";
 
             // Guardado discreto en sessionStorage tras bambalinas para preservar privacidad
-            sessionStorage.setItem("nombreAlumno", nombreLimpio);
-            sessionStorage.setItem("estaturaAlumno", alumno.estatura || "0");
-            sessionStorage.setItem("pesoAlumno", alumno.peso || "0");
+            // (siempre los de la cuenta con la que se ingresó; los usan los retos)
+            if (!_cambiandoHermano) {
+                sessionStorage.setItem("nombreAlumno", nombreLimpio);
+                sessionStorage.setItem("estaturaAlumno", alumno.estatura || "0");
+                sessionStorage.setItem("pesoAlumno", alumno.peso || "0");
+            }
 
             puntosMesActual.textContent   = datosDashboard.actual[nombreLimpio] || 0;
             puntosMesAnterior.textContent = datosDashboard.anterior[nombreLimpio] || 0;
@@ -849,7 +866,12 @@ construirCarruselAnuncios();
             seccionRetos.classList.remove("hidden");
 
             construirGraficaDesempeño();
-            construirTarjetasRetos(nombreLimpio, alumno.fechaNacimiento);
+            if (esVistaHermano()) {
+                mostrarAvisoRetosHermano(nombreLimpio);
+            } else {
+                construirTarjetasRetos(nombreLimpio, alumno.fechaNacimiento);
+            }
+            pintarSelectorHermanos();
             const totalHistorico = puntosTotales[nombreLimpio] || 0;
 const infoNivel = calcularNivel(totalHistorico);
 const panelNivel = document.getElementById("panelNivel");
@@ -887,6 +909,74 @@ contenedorNivelProgreso.innerHTML = `
     </div>
 `;
         }
+
+        // ===== HERMANOS (campo Relacionado de la tabla Alumnos) =====
+        let _alumnoSesion = null;       // alumno con cuya cuenta se ingresó
+        let _alumnoVisto = null;        // alumno que se está consultando
+        let _cambiandoHermano = false;
+
+        function esVistaHermano() {
+            return !!(_alumnoSesion && _alumnoVisto &&
+                normalizarId(obtenerIdAlumno(_alumnoSesion)) !== normalizarId(obtenerIdAlumno(_alumnoVisto)));
+        }
+
+        // Hermanos vigentes de la cuenta con la que se ingresó
+        function obtenerHermanos(alumno) {
+            const propio = normalizarId(obtenerIdAlumno(alumno));
+            const hermanos = [];
+            (alumno.relacionados || []).forEach(rel => {
+                const idRel = normalizarId(rel);
+                if (idRel === "" || idRel === propio) return;
+                const h = baseDatosAlumnos.find(a => normalizarId(obtenerIdAlumno(a)) === idRel);
+                if (h && hermanos.indexOf(h) === -1) hermanos.push(h);
+            });
+            return hermanos;
+        }
+
+        function pintarSelectorHermanos() {
+            const seccion = document.getElementById("selectorHermanos");
+            const cont = document.getElementById("botonesHermanos");
+            cont.innerHTML = "";
+            const hermanos = _alumnoSesion ? obtenerHermanos(_alumnoSesion) : [];
+            seccion.classList.toggle("hidden", hermanos.length === 0);
+            if (hermanos.length === 0) return;
+
+            const idVisto = normalizarId(obtenerIdAlumno(_alumnoVisto));
+            [_alumnoSesion].concat(hermanos).forEach(a => {
+                const seleccionado = normalizarId(obtenerIdAlumno(a)) === idVisto;
+                const boton = document.createElement("button");
+                boton.type = "button";
+                boton.className = "flex-1 text-xs font-bold px-3 py-2.5 rounded border border-brand-gold uppercase tracking-wide focus:outline-none "
+                    + (seleccionado ? "bg-brand-black text-brand-gold" : "bg-white text-gray-700");
+                boton.style.minWidth = "140px";
+                boton.setAttribute("aria-pressed", seleccionado ? "true" : "false");
+                boton.textContent = a.nombre.trim();
+                boton.onclick = () => verHermano(a);
+                cont.appendChild(boton);
+            });
+        }
+
+        function verHermano(alumno) {
+            if (alumno === _alumnoVisto) return;
+            // Se conserva la pestaña que estaba abierta
+            let pestana = "retos";
+            if (!document.getElementById("seccionExamen").classList.contains("hidden")) pestana = "examen";
+            else if (!document.getElementById("seccionPagos").classList.contains("hidden")) pestana = "pagos";
+
+            _cambiandoHermano = true;
+            try {
+                activarInterfazAlumno(alumno);
+            } finally {
+                _cambiandoHermano = false;
+            }
+            cambiarPestana(pestana);
+        }
+
+        // Al consultar a un hermano se ven sus puntos, pero no se pueden jugar retos
+        function mostrarAvisoRetosHermano(nombre) {
+            contenedorRetos.innerHTML = `<p class="text-gray-500 md:col-span-2 text-center text-sm py-4 px-4 bg-white rounded border">🔒 Para jugar retos, <span class="font-bold">${escaparHTML(nombre)}</span> debe ingresar con su propio código QR o CURP.</p>`;
+        }
+        // ===== FIN HERMANOS =====
 
         function cambiarMesGrafica(mes) {
             if (mesSeleccionadoGrafica === mes) return;
@@ -1313,7 +1403,7 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
         function iniciarPestanas(alumno) {
             try {
                 const id = String(obtenerIdAlumno(alumno) || "").trim();
-                _esAdminAsistencias = IDS_ASISTENCIAS.indexOf(id) !== -1;
+                _esAdminAsistencias = !esVistaHermano() && IDS_ASISTENCIAS.indexOf(id) !== -1;
                 _asistenciasCargadasPara = "";
                 document.getElementById("tabAsistencias").style.display = _esAdminAsistencias ? "block" : "none";
                 document.getElementById("barraPestanas").classList.remove("hidden");
@@ -2712,7 +2802,7 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             const btnIngreso = document.getElementById("btnIngresarHuella");
             btnIngreso.classList.toggle("hidden", !(soportada && huellaDisponibles().length > 0));
 
-            document.getElementById("accionHuella").classList.toggle("hidden", !soportada);
+            document.getElementById("accionHuella").classList.toggle("hidden", !soportada || esVistaHermano());
             const id = String(idActual || _idPerfilActual || "").trim();
             const activa = huellaLeer().some(r => r.id === id);
             const boton = document.getElementById("btnHuellaAlumno");

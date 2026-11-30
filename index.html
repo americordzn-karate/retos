@@ -1008,7 +1008,8 @@ contenedorNivelProgreso.innerHTML = `
                     if (mens.success) {
                         mens.opciones.filter(op => !op.pagado).forEach(op => conceptos.push({
                             clave: "M:" + id + ":" + op.mes,
-                            texto: "Mensualidad " + op.etiqueta + (op.recargo > 0 ? " (incluye recargo)" : ""),
+                            texto: "Mensualidad " + op.etiqueta + (op.abonado > 0 ? " - saldo" : "") + (op.recargo > 0 ? " (incluye recargo)" : ""),
+                            grupo: id,
                             monto: Number(op.monto)
                         }));
                     }
@@ -1028,14 +1029,14 @@ contenedorNivelProgreso.innerHTML = `
                     return;
                 }
 
-                let html = titulo + `<p class="text-xs text-gray-500 mb-3">Marca lo que deseas pagar en una sola operación.</p>
+                let html = titulo + `<p class="text-xs text-gray-500 mb-3">Marca lo que deseas pagar en una sola operación. En las mensualidades, los meses anteriores se marcan automáticamente.</p>
                     <div class="border border-brand-gold rounded px-4 py-3 space-y-3">`;
                 familia.forEach(f => {
                     if (f.conceptos.length === 0) return;
                     html += `<div><p class="text-sm font-bold text-gray-800 mb-1">${escaparHTML(f.nombre)}</p>`;
                     f.conceptos.forEach(c => {
                         html += `<label class="flex items-center gap-3 py-1 text-xs text-gray-700 cursor-pointer">
-                            <input type="checkbox" class="casilla-conjunto" style="width:18px;height:18px;" value="${escaparHTML(c.clave)}" data-monto="${c.monto}" onchange="sumarPagoConjunto()">
+                            <input type="checkbox" class="casilla-conjunto" style="width:18px;height:18px;" value="${escaparHTML(c.clave)}" data-monto="${c.monto}" data-grupo="${escaparHTML(c.grupo || "")}" onchange="marcarConjunto(this)">
                             <span class="flex-1">${escaparHTML(c.texto)}</span>
                             <span class="font-bold">${escaparHTML(formatearMoneda(c.monto))}</span>
                         </label>`;
@@ -1058,6 +1059,20 @@ contenedorNivelProgreso.innerHTML = `
             const marcadas = Array.from(document.querySelectorAll(".casilla-conjunto:checked"));
             const total = marcadas.reduce((suma, c) => suma + Number(c.dataset.monto), 0);
             return { items: marcadas.map(c => c.value), total: Math.round(total * 100) / 100 };
+        }
+
+        // Mensualidades: del más antiguo al más nuevo, por alumno
+        function marcarConjunto(casilla) {
+            const grupo = casilla.dataset.grupo;
+            if (grupo) {
+                const delAlumno = Array.from(document.querySelectorAll(".casilla-conjunto")).filter(c => c.dataset.grupo === grupo);
+                const posicion = delAlumno.indexOf(casilla);
+                delAlumno.forEach((c, i) => {
+                    if (casilla.checked && i < posicion) c.checked = true;
+                    if (!casilla.checked && i > posicion) c.checked = false;
+                });
+            }
+            sumarPagoConjunto();
         }
 
         function sumarPagoConjunto() {
@@ -1851,17 +1866,23 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
 
                 let html = `<h3 class="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">💳 Pagar mensualidad</h3>
                     ${aviso}
-                    <p class="text-xs text-gray-500 mb-3">Del día 1 al 5 de cada mes no hay recargo. A partir del día 6 se agrega un recargo de $100. Pagar el mes siguiente por adelantado no genera recargo.</p>
+                    <p class="text-xs text-gray-500 mb-3">Del día 1 al 5 de cada mes no hay recargo. A partir del día 6 se agrega un recargo de $100, y cada mes atrasado lleva el suyo. Se paga primero el mes más antiguo. Pagar el mes siguiente por adelantado no genera recargo.</p>
                     <div class="space-y-2">`;
+                if (datos.opciones.length === 0) return;
                 datos.opciones.forEach(op => {
                     const recargoTxt = op.recargo > 0 ? ` <span class="text-red-600">(incluye recargo de ${escaparHTML(formatearMoneda(op.recargo))})</span>` : "";
+                    const detalleTxt = (op.atrasado ? `<span class="text-red-600 font-semibold">Atrasado · </span>` : "");
+                    const abonoTxt = (!op.pagado && op.abonado > 0) ? `<p class="text-xs text-gray-500">Saldo pendiente. Abonado: ${escaparHTML(formatearMoneda(op.abonado))}</p>` : "";
                     const accion = op.pagado
                         ? `<span class="text-green-700 text-xs font-bold">✅ Pagado</span>`
+                        : op.bloqueado
+                        ? `<span class="text-gray-400 text-xs font-semibold text-right">Paga primero el mes anterior</span>`
                         : `<button onclick="pagarMensualidad('${escaparHTML(op.mes)}', this)" class="bg-brand-black text-brand-gold border border-brand-gold text-xs font-bold px-4 py-2 rounded uppercase tracking-wide">Pagar</button>`;
                     html += `<div class="flex items-center justify-between gap-3 border border-gray-200 rounded px-4 py-3">
                         <div>
                             <p class="text-sm font-bold text-gray-800">${escaparHTML(op.etiqueta)}</p>
-                            <p class="text-xs text-gray-600">${escaparHTML(formatearMoneda(op.monto))}${recargoTxt}</p>
+                            <p class="text-xs text-gray-600">${detalleTxt}${escaparHTML(formatearMoneda(op.monto))}${recargoTxt}</p>
+                            ${abonoTxt}
                         </div>
                         ${accion}
                     </div>`;

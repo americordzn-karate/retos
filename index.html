@@ -444,6 +444,7 @@
                 <h2 class="text-xl font-bold text-gray-800 mb-4 tracking-wide flex items-center gap-2">
                     💳 <span>PAGOS</span>
                 </h2>
+                                <div id="bloquePagoConjunto" class="mb-6 hidden"></div>
                                 <div id="bloquePagoMensualidad" class="mb-6"></div>
                                 <div id="contenidoCreditos" class="text-sm text-gray-600 mb-6">Cargando...</div>
                                 <div id="bloqueOtrosPagos" class="mb-6">
@@ -680,6 +681,7 @@ window.addEventListener("pageshow", (event) => {
             _alumnoSesion = null;
             _alumnoVisto = null;
             pintarSelectorHermanos();
+            cargarPagoConjunto();
             sessionStorage.removeItem("nombreAlumno");
             sessionStorage.removeItem("estaturaAlumno");
             sessionStorage.removeItem("pesoAlumno");
@@ -872,6 +874,7 @@ construirCarruselAnuncios();
                 construirTarjetasRetos(nombreLimpio, alumno.fechaNacimiento);
             }
             pintarSelectorHermanos();
+            if (!_cambiandoHermano) cargarPagoConjunto();
             const totalHistorico = puntosTotales[nombreLimpio] || 0;
 const infoNivel = calcularNivel(totalHistorico);
 const panelNivel = document.getElementById("panelNivel");
@@ -977,6 +980,124 @@ contenedorNivelProgreso.innerHTML = `
             contenedorRetos.innerHTML = `<p class="text-gray-500 md:col-span-2 text-center text-sm py-4 px-4 bg-white rounded border">🔒 Para jugar retos, <span class="font-bold">${escaparHTML(nombre)}</span> debe ingresar con su propio código QR o CURP.</p>`;
         }
         // ===== FIN HERMANOS =====
+
+        // ===== PAGO CONJUNTO DE HERMANOS =====
+        let _conjuntoToken = 0;
+
+        async function cargarPagoConjunto() {
+            const cont = document.getElementById("bloquePagoConjunto");
+            const token = ++_conjuntoToken;
+            cont.innerHTML = "";
+            const hermanos = _alumnoSesion ? obtenerHermanos(_alumnoSesion) : [];
+            cont.classList.toggle("hidden", hermanos.length === 0);
+            if (hermanos.length === 0) return;
+
+            const titulo = `<h3 class="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">👨‍👩‍👧‍👦 Pago conjunto</h3>`;
+            cont.innerHTML = titulo + `<p class="text-sm text-gray-600">Cargando...</p>`;
+
+            const consultar = async (accion, id) => {
+                const respuesta = await fetch(WEB_APP_URL + "?accion=" + accion + "&id=" + encodeURIComponent(id));
+                return await respuesta.json();
+            };
+
+            try {
+                const familia = await Promise.all([_alumnoSesion].concat(hermanos).map(async a => {
+                    const id = String(obtenerIdAlumno(a)).trim();
+                    const [mens, exam] = await Promise.all([consultar("opcionesMensualidad", id), consultar("opcionExamen", id)]);
+                    const conceptos = [];
+                    if (mens.success) {
+                        mens.opciones.filter(op => !op.pagado).forEach(op => conceptos.push({
+                            clave: "M:" + id + ":" + op.mes,
+                            texto: "Mensualidad " + op.etiqueta + (op.recargo > 0 ? " (incluye recargo)" : ""),
+                            monto: Number(op.monto)
+                        }));
+                    }
+                    if (exam.success && exam.disponible && !exam.pagado) {
+                        conceptos.push({
+                            clave: "E:" + id,
+                            texto: "Examen" + (exam.extemporaneo ? " extemporáneo" : ""),
+                            monto: Number(exam.monto)
+                        });
+                    }
+                    return { nombre: a.nombre.trim(), conceptos: conceptos };
+                }));
+                if (token !== _conjuntoToken) return;
+
+                if (!familia.some(f => f.conceptos.length > 0)) {
+                    cont.innerHTML = titulo + `<p class="text-green-700 font-semibold text-sm">✅ No hay mensualidades ni exámenes pendientes</p>`;
+                    return;
+                }
+
+                let html = titulo + `<p class="text-xs text-gray-500 mb-3">Marca lo que deseas pagar en una sola operación.</p>
+                    <div class="border border-brand-gold rounded px-4 py-3 space-y-3">`;
+                familia.forEach(f => {
+                    if (f.conceptos.length === 0) return;
+                    html += `<div><p class="text-sm font-bold text-gray-800 mb-1">${escaparHTML(f.nombre)}</p>`;
+                    f.conceptos.forEach(c => {
+                        html += `<label class="flex items-center gap-3 py-1 text-xs text-gray-700 cursor-pointer">
+                            <input type="checkbox" class="casilla-conjunto" style="width:18px;height:18px;" value="${escaparHTML(c.clave)}" data-monto="${c.monto}" onchange="sumarPagoConjunto()">
+                            <span class="flex-1">${escaparHTML(c.texto)}</span>
+                            <span class="font-bold">${escaparHTML(formatearMoneda(c.monto))}</span>
+                        </label>`;
+                    });
+                    html += `</div>`;
+                });
+                html += `<div class="flex items-center justify-between gap-3 border-t border-gray-200 pt-3">
+                        <p class="text-sm font-bold text-gray-800">Total: <span id="totalConjunto">$0.00</span></p>
+                        <button id="btnPagoConjunto" type="button" onclick="pagarConjunto()" disabled class="bg-brand-black text-brand-gold border border-brand-gold text-xs font-bold px-4 py-2 rounded uppercase tracking-wide disabled:opacity-50">Pagar seleccionados</button>
+                    </div></div>`;
+                cont.innerHTML = html;
+            } catch (error) {
+                if (token !== _conjuntoToken) return;
+                console.error("Error al cargar el pago conjunto:", error);
+                cont.innerHTML = titulo + `<p class="text-red-600 font-semibold text-xs">No fue posible cargar el pago conjunto. Intenta nuevamente más tarde.</p>`;
+            }
+        }
+
+        function seleccionConjunto() {
+            const marcadas = Array.from(document.querySelectorAll(".casilla-conjunto:checked"));
+            const total = marcadas.reduce((suma, c) => suma + Number(c.dataset.monto), 0);
+            return { items: marcadas.map(c => c.value), total: Math.round(total * 100) / 100 };
+        }
+
+        function sumarPagoConjunto() {
+            const s = seleccionConjunto();
+            document.getElementById("totalConjunto").textContent = formatearMoneda(s.total);
+            document.getElementById("btnPagoConjunto").disabled = s.items.length === 0;
+        }
+
+        async function pagarConjunto() {
+            const s = seleccionConjunto();
+            const boton = document.getElementById("btnPagoConjunto");
+            if (s.items.length === 0 || !_alumnoSesion) return;
+            boton.disabled = true;
+            boton.textContent = "Abriendo...";
+            try {
+                const id = String(obtenerIdAlumno(_alumnoSesion)).trim();
+                const respuesta = await fetch(WEB_APP_URL + "?accion=crearPagoConjunto&id=" + encodeURIComponent(id)
+                    + "&items=" + encodeURIComponent(s.items.join(",")) + "&total=" + s.total);
+                const datos = await respuesta.json();
+                if (datos.codigo === "COSTO_CAMBIO") {
+                    alert("La información de pagos cambió. Se actualizará; revisa y selecciona de nuevo.");
+                    cargarPagoConjunto();
+                    return;
+                }
+                if (datos.codigo === "DEMASIADOS") {
+                    alert("Son demasiados conceptos para una sola operación. Divide el pago en dos.");
+                    boton.disabled = false;
+                    boton.textContent = "Pagar seleccionados";
+                    return;
+                }
+                if (!datos.success || !datos.url) throw new Error(datos.error || "Error desconocido");
+                window.location.href = datos.url;
+            } catch (error) {
+                console.error("Error al iniciar el pago conjunto:", error);
+                alert("No fue posible iniciar el pago. Intenta nuevamente más tarde.");
+                boton.disabled = false;
+                boton.textContent = "Pagar seleccionados";
+            }
+        }
+        // ===== FIN PAGO CONJUNTO =====
 
         function cambiarMesGrafica(mes) {
             if (mesSeleccionadoGrafica === mes) return;

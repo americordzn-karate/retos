@@ -1764,6 +1764,7 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
                 });
                 html += `</div>
                     <p class="text-gray-400 text-right mt-2" style="font-size:10px;">🏅 Examen destacado &nbsp;·&nbsp; ✅ Asistencia perfecta</p>`;
+                html += htmlGraficaCalificaciones(p.historial);
             } else {
                 html += `<p class="italic text-gray-500">Aún no tienes exámenes registrados.</p>`;
             }
@@ -1826,7 +1827,57 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
             }
             contPagos.innerHTML = htmlPagos;
         }
-                // ===== FOTO DEL ALUMNO =====
+        
+        // ===== GRÁFICA DE CALIFICACIONES (HISTORIAL DE EXÁMENES) =====
+        function htmlGraficaCalificaciones(historial) {
+            const puntos = (historial || []).filter(h => h.calificacion !== "" && h.calificacion !== null && h.calificacion !== undefined && !isNaN(Number(h.calificacion)));
+            if (puntos.length === 0) return "";
+
+            const n = puntos.length;
+            const izq = 34, der = 16, arriba = 34, abajo = 64;
+            const paso = 70;
+            const anchoGraf = Math.max(260, (n - 1) * paso + 60);
+            const ancho = izq + anchoGraf + der;
+            const altoGraf = 180;
+            const alto = arriba + altoGraf + abajo;
+            const xDe = i => izq + (n === 1 ? anchoGraf / 2 : 30 + i * ((anchoGraf - 60) / (n - 1)));
+            const yDe = v => arriba + altoGraf - (Math.max(0, Math.min(10, v)) / 10) * altoGraf;
+
+            let svg = `<svg viewBox="0 0 ${ancho} ${alto}" style="width:100%; min-width:${Math.min(ancho, 320)}px; height:auto; display:block;" role="img" aria-label="Gráfica de calificaciones por grado">`;
+            // Rejilla y escala 0 a 10
+            for (let v = 0; v <= 10; v += 2) {
+                const y = yDe(v);
+                svg += `<line x1="${izq}" y1="${y}" x2="${izq + anchoGraf}" y2="${y}" stroke="${v === 0 ? "#9ca3af" : "#e5e7eb"}" stroke-width="1"/>`;
+                svg += `<text x="${izq - 6}" y="${y + 3}" text-anchor="end" font-size="10" fill="#6b7280">${v}</text>`;
+            }
+            svg += `<line x1="${izq}" y1="${arriba}" x2="${izq}" y2="${arriba + altoGraf}" stroke="#9ca3af" stroke-width="1"/>`;
+
+            // Línea dorada que une las calificaciones
+            const coords = puntos.map((h, i) => [xDe(i), yDe(Number(h.calificacion))]);
+            if (n > 1) {
+                svg += `<polyline points="${coords.map(c => c[0] + "," + c[1]).join(" ")}" fill="none" stroke="#d4af37" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+            }
+
+            // Nodos, valores, insignias y grados
+            puntos.forEach((h, i) => {
+                const x = coords[i][0], y = coords[i][1];
+                const valor = Number(h.calificacion);
+                svg += `<circle cx="${x}" cy="${y}" r="6" fill="#1a1a1a" stroke="#d4af37" stroke-width="2.5"/>`;
+                svg += `<text x="${x + 9}" y="${y + 14}" font-size="10" font-weight="700" fill="#1a1a1a">${escaparHTML(String(Math.round(valor * 100) / 100))}</text>`;
+                const insignias = (h.destacado ? "🏅" : "") + (h.asistencia ? "✅" : "");
+                if (insignias) {
+                    svg += `<text x="${x}" y="${y - 11}" text-anchor="middle" font-size="15">${insignias}</text>`;
+                }
+                const yEtiqueta = arriba + altoGraf + 14;
+                svg += `<text x="${x}" y="${yEtiqueta}" text-anchor="end" font-size="10" font-weight="700" fill="#374151" transform="rotate(-35 ${x} ${yEtiqueta})">${escaparHTML(h.grado)}</text>`;
+            });
+            svg += `</svg>`;
+
+            return `<h3 class="text-xs font-bold text-gray-700 uppercase tracking-wider mt-6 mb-2">📈 Evolución de mis calificaciones</h3>
+                <div class="border border-gray-200 rounded px-2 py-3 bg-white" style="overflow-x:auto;">${svg}</div>`;
+        }
+        // ===== FIN GRÁFICA DE CALIFICACIONES =====
+        // ===== FOTO DEL ALUMNO =====
         let _fotoIdSolicitada = "";
 
         async function cargarFoto(id) {

@@ -1829,52 +1829,76 @@ const actual = niveles.find(n => puntosHistoricos >= n.min && puntosHistoricos <
         }
         
         // ===== GRÁFICA DE CALIFICACIONES (HISTORIAL DE EXÁMENES) =====
-        function htmlGraficaCalificaciones(historial) {
-            const puntos = (historial || []).filter(h => h.calificacion !== "" && h.calificacion !== null && h.calificacion !== undefined && !isNaN(Number(h.calificacion)));
-            if (puntos.length === 0) return "";
+        // Posición del grado en el eje: 9 Kyu = 0 ... 1 Kyu = 8, CN 1 Dan = 9 ... CN 4 Dan = 12; -1 si no se reconoce
+        function posicionGradoGrafica(grado) {
+            const t = String(grado || "").toLowerCase();
+            let m = t.match(/(\d+)\s*[°º]?\s*kyu/);
+            if (m) { const k = parseInt(m[1], 10); return (k >= 1 && k <= 9) ? 9 - k : -1; }
+            m = t.match(/(\d+)\s*[°º]?\s*dan/);
+            if (m) { const d = parseInt(m[1], 10); return (d >= 1 && d <= 4) ? 8 + d : -1; }
+            return -1;
+        }
 
-            const n = puntos.length;
-            const izq = 34, der = 16, arriba = 34, abajo = 64;
-            const paso = 70;
-            const anchoGraf = Math.max(260, (n - 1) * paso + 60);
-            const ancho = izq + anchoGraf + der;
-            const altoGraf = 180;
+        function htmlGraficaCalificaciones(historial) {
+            const ETIQUETAS = ["9 Kyu", "8 Kyu", "7 Kyu", "6 Kyu", "5 Kyu", "4 Kyu", "3 Kyu", "2 Kyu", "1 Kyu", "CN 1 Dan", "CN 2 Dan", "CN 3 Dan", "CN 4 Dan"];
+
+            // Un resultado por grado (si hay varios, se toma el más reciente; el historial ya viene ordenado por fecha)
+            const porGrado = {};
+            (historial || []).forEach(h => {
+                const pos = posicionGradoGrafica(h.grado);
+                if (pos === -1) return;
+                if (h.calificacion === "" || h.calificacion === null || h.calificacion === undefined || isNaN(Number(h.calificacion))) return;
+                porGrado[pos] = h;
+            });
+            const posiciones = Object.keys(porGrado).map(Number);
+            if (posiciones.length === 0) return "";
+
+            // Siempre de 9 Kyu a CN 1 Dan; se extiende solo si hay resultado en CN 2, 3 o 4 Dan
+            const ultimo = Math.max(9, Math.max.apply(null, posiciones));
+            const n = ultimo + 1;
+
+            const ancho = 360, izq = 26, der = 12, arriba = 30, altoGraf = 170, abajo = 56;
             const alto = arriba + altoGraf + abajo;
-            const xDe = i => izq + (n === 1 ? anchoGraf / 2 : 30 + i * ((anchoGraf - 60) / (n - 1)));
+            const anchoGraf = ancho - izq - der;
+            const xDe = i => izq + anchoGraf * (i + 0.5) / n;
             const yDe = v => arriba + altoGraf - (Math.max(0, Math.min(10, v)) / 10) * altoGraf;
 
-            let svg = `<svg viewBox="0 0 ${ancho} ${alto}" style="width:100%; min-width:${Math.min(ancho, 320)}px; height:auto; display:block;" role="img" aria-label="Gráfica de calificaciones por grado">`;
-            // Rejilla y escala 0 a 10
+            let svg = `<svg viewBox="0 0 ${ancho} ${alto}" style="width:100%; height:auto; display:block;" role="img" aria-label="Gráfica de calificaciones por grado">`;
             for (let v = 0; v <= 10; v += 2) {
                 const y = yDe(v);
                 svg += `<line x1="${izq}" y1="${y}" x2="${izq + anchoGraf}" y2="${y}" stroke="${v === 0 ? "#9ca3af" : "#e5e7eb"}" stroke-width="1"/>`;
-                svg += `<text x="${izq - 6}" y="${y + 3}" text-anchor="end" font-size="10" fill="#6b7280">${v}</text>`;
+                svg += `<text x="${izq - 5}" y="${y + 3}" text-anchor="end" font-size="9" fill="#6b7280">${v}</text>`;
             }
             svg += `<line x1="${izq}" y1="${arriba}" x2="${izq}" y2="${arriba + altoGraf}" stroke="#9ca3af" stroke-width="1"/>`;
 
-            // Línea dorada que une las calificaciones
-            const coords = puntos.map((h, i) => [xDe(i), yDe(Number(h.calificacion))]);
-            if (n > 1) {
-                svg += `<polyline points="${coords.map(c => c[0] + "," + c[1]).join(" ")}" fill="none" stroke="#d4af37" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+            // Etiquetas de grado (todas, aunque no tengan calificación)
+            for (let i = 0; i < n; i++) {
+                const x = xDe(i), y = arriba + altoGraf + 10;
+                svg += `<text x="${x}" y="${y}" text-anchor="end" font-size="9" font-weight="700" fill="${porGrado[i] ? "#1a1a1a" : "#9ca3af"}" transform="rotate(-45 ${x} ${y})">${ETIQUETAS[i]}</text>`;
             }
 
-            // Nodos, valores, insignias y grados
-            puntos.forEach((h, i) => {
-                const x = coords[i][0], y = coords[i][1];
-                const valor = Number(h.calificacion);
-                svg += `<circle cx="${x}" cy="${y}" r="6" fill="#1a1a1a" stroke="#d4af37" stroke-width="2.5"/>`;
-                svg += `<text x="${x + 9}" y="${y + 14}" font-size="10" font-weight="700" fill="#1a1a1a">${escaparHTML(String(Math.round(valor * 100) / 100))}</text>`;
-                const insignias = (h.destacado ? "🏅" : "") + (h.asistencia ? "✅" : "");
-                if (insignias) {
-                    svg += `<text x="${x}" y="${y - 11}" text-anchor="middle" font-size="15">${insignias}</text>`;
+            // Línea: solo une grados consecutivos que tengan calificación
+            for (let i = 0; i < n - 1; i++) {
+                if (porGrado[i] && porGrado[i + 1]) {
+                    svg += `<line x1="${xDe(i)}" y1="${yDe(Number(porGrado[i].calificacion))}" x2="${xDe(i + 1)}" y2="${yDe(Number(porGrado[i + 1].calificacion))}" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/>`;
                 }
-                const yEtiqueta = arriba + altoGraf + 14;
-                svg += `<text x="${x}" y="${yEtiqueta}" text-anchor="end" font-size="10" font-weight="700" fill="#374151" transform="rotate(-35 ${x} ${yEtiqueta})">${escaparHTML(h.grado)}</text>`;
-            });
+            }
+
+            // Nodos, valores e insignias
+            for (let i = 0; i < n; i++) {
+                const h = porGrado[i];
+                if (!h) continue;
+                const valor = Number(h.calificacion);
+                const x = xDe(i), y = yDe(valor);
+                svg += `<circle cx="${x}" cy="${y}" r="5" fill="#1a1a1a" stroke="#d4af37" stroke-width="2"/>`;
+                svg += `<text x="${x}" y="${y + 16}" text-anchor="middle" font-size="8" font-weight="700" fill="#1a1a1a">${escaparHTML(String(Math.round(valor * 100) / 100))}</text>`;
+                const insignias = (h.destacado ? "🏅" : "") + (h.asistencia ? "✅" : "");
+                if (insignias) svg += `<text x="${x}" y="${y - 9}" text-anchor="middle" font-size="11">${insignias}</text>`;
+            }
             svg += `</svg>`;
 
             return `<h3 class="text-xs font-bold text-gray-700 uppercase tracking-wider mt-6 mb-2">📈 Evolución de mis calificaciones</h3>
-                <div class="border border-gray-200 rounded px-2 py-3 bg-white" style="overflow-x:auto;">${svg}</div>`;
+                <div class="border border-gray-200 rounded px-2 py-3 bg-white">${svg}</div>`;
         }
         // ===== FIN GRÁFICA DE CALIFICACIONES =====
         // ===== FOTO DEL ALUMNO =====
